@@ -1,0 +1,149 @@
+import json
+import math
+
+
+def cover_rectangle_with_hexagons(rect, R):
+    x, y, w, h = rect
+    hex_height = math.sqrt(3) * R
+    dx = 1.5 * R
+    dy = hex_height
+    hex_centers = []
+
+    col = 0
+    # Start directly at the bottom-left x coordinate
+    curr_x = x
+
+    # Extend right boundary so the rightmost edge (x + w) is fully covered
+    while curr_x < x + w + R:
+        # On odd columns, shift down by 0.5 * dy so the bottom edge (y) is covered
+        curr_y = y - (0.5 * dy) if (col % 2 == 1) else y
+
+        # Extend top boundary so the topmost edge (y + h) is fully covered
+        while curr_y < y + h + (0.5 * dy):
+            # Bounding-box check to keep only hexagons overlapping the rectangle
+            if (
+                curr_x + R > x
+                and curr_x - R < x + w
+                and curr_y + (dy / 2) > y
+                and curr_y - (dy / 2) < y + h
+            ):
+                hex_centers.append((curr_x, curr_y))
+            curr_y += dy
+
+        curr_x += dx
+        col += 1
+
+    return hex_centers
+
+
+def parse_single_rect(val):
+    """Converts a single rectangle representation into [x, y, w, h]."""
+    if isinstance(val, list) and len(val) == 4:
+        return [float(v) for v in val]
+    if isinstance(val, dict):
+        if all(k in val for k in ("x1", "y1", "x2", "y2")):
+            x1, y1, x2, y2 = (
+                float(val["x1"]),
+                float(val["y1"]),
+                float(val["x2"]),
+                float(val["y2"]),
+            )
+            return [min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1)]
+        return [
+            float(val.get("x", val.get("left", 0))),
+            float(val.get("y", val.get("top", val.get("bottom", 0)))),
+            float(val.get("w", val.get("width", 0))),
+            float(val.get("h", val.get("height", 0))),
+        ]
+    raise ValueError(f"Unsupported rectangle format: {val}")
+
+
+def parse_item(item):
+    """Safely extracts (list_of_rects, R) from the JSON item."""
+    # 1. Extract Hexagon Side / Radius (R)
+    R = None
+    for key in ("R", "r", "side", "side_length", "radius"):
+        if key in item:
+            R = float(item[key])
+            break
+    if R is None:
+        raise KeyError(
+            f"Could not find hexagon size key in: {list(item.keys())}"
+        )
+
+    # 2. Extract Care Areas (list of rectangles)
+    rects = []
+    if "care_areas" in item:
+        for area in item["care_areas"]:
+            rects.append(parse_single_rect(area))
+    else:
+        for key in ("rect", "rectangle", "box", "bounds"):
+            if key in item:
+                rects.append(parse_single_rect(item[key]))
+                break
+
+    if not rects:
+        raise KeyError(
+            f"Could not find rectangle coordinates in: {list(item.keys())}"
+        )
+
+    return rects, R
+
+
+def process_item(item):
+    rects, R = parse_item(item)
+    unique_centers = set()
+
+    for rect in rects:
+        centers = cover_rectangle_with_hexagons(rect, R)
+        # Round slightly to avoid floating-point duplicate keys in the set
+        for cx, cy in centers:
+            unique_centers.add((round(cx, 6), round(cy, 6)))
+
+    # Return strictly a list of [x, y] coordinates
+    return [list(pt) for pt in sorted(unique_centers)]
+
+
+def main():
+    input_filename = "Milestone1_input.json"
+    output_filename = "output.json"
+
+    try:
+        with open(input_filename, "r") as infile:
+            data = json.load(infile)
+    except FileNotFoundError:
+        print(f"Error: '{input_filename}' not found.")
+        return
+    except json.JSONDecodeError:
+        print(f"Error: '{input_filename}' contains invalid JSON.")
+        return
+
+    try:
+        if isinstance(data, list):
+            output_data = [process_item(item) for item in data]
+        elif isinstance(data, dict):
+            if len(data) == 1 and isinstance(next(iter(data.values())), list):
+                items = next(iter(data.values()))
+                output_data = [process_item(item) for item in items]
+            else:
+                output_data = [process_item(data)]
+        else:
+            print("Error: Unexpected JSON format.")
+            return
+
+        total_count = sum(len(shot_list) for shot_list in output_data)
+
+    except (KeyError, ValueError) as e:
+        print(f"Schema Error: {e}")
+        return
+
+    with open(output_filename, "w") as outfile:
+        json.dump(output_data, outfile, indent=4)
+
+    print(
+        f"Success! {total_count} total shot centers across {len(output_data)} layout(s) saved to '{output_filename}'."
+    )
+
+
+if __name__ == "__main__":
+    main()
