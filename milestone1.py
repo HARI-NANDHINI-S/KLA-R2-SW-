@@ -3,9 +3,6 @@ import math
 
 
 def hex_intersects_rect(cx, cy, R, rect):
-    """Checks if a flat-topped hexagon centered at (cx, cy) with radius R
-    strictly overlaps the interior of rectangle [x, y, w, h].
-    """
     rx, ry, rw, rh = rect
     if rw <= 0 or rh <= 0:
         return False
@@ -60,9 +57,7 @@ def hex_intersects_rect(cx, cy, R, rect):
 
 
 def cover_rectangle_with_hexagons(rect, R):
-    """Generates (col, row) integer grid indices on a global flat-topped hex grid
-    anchored at (0, 0) that cover the given rectangle.
-    """
+   
     rx, ry, rw, rh = rect
     if rw <= 0 or rh <= 0:
         return set()
@@ -115,7 +110,6 @@ def parse_single_rect(val):
 
 
 def parse_item(item):
-    """Safely extracts (list_of_rects, R) from the JSON item."""
     R = None
     for key in ("R", "r", "side", "side_length", "radius"):
         if key in item:
